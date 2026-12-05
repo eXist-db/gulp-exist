@@ -2,11 +2,9 @@
  * an example gulpfile to make ant-less existdb package builds a reality
  */
 import { src, dest, watch, series, parallel, lastRun } from 'gulp'
-import { createClient } from '@existdb/gulp-exist'
 
 import del from 'delete'
 import zip from 'gulp-zip'
-import replace from 'gulp-replace'
 import rename from 'gulp-rename'
 
 import sass from 'gulp-sass'
@@ -14,158 +12,105 @@ import uglify from 'gulp-uglify-es'
 
 import { readFileSync } from 'fs'
 
-const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+import { createExistClient } from '@existdb/gulp-exist'
+import replace from '@existdb/gulp-replace-tmpl'
 
-// read metadata from .existdb.json
-const existJSON = JSON.parse(readFileSync(new URL('./.existdb.json', import.meta.url), 'utf8'))
-const serverInfo = existJSON.servers.localhost
-const packageUri = existJSON.package.ns
+// read version and license from package.json
+const { version, license } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+// read additional package metadata from .existdb.json
+const packageMetadata = JSON.parse(readFileSync(new URL('./.existdb.json', import.meta.url), 'utf8')).package
 
-const target = serverInfo.root
-const connectionOptions = {
-  basic_auth: {
-    user: serverInfo.user,
-    pass: serverInfo.password
-  },
-  secure: false,
-  port: 8080
-}
-const existClient = createClient(connectionOptions)
+// the sources of the application are read from here
+const sourceDir = 'app'
+// the application is assembled here, this folder is emptied before each build
+const buildDir = 'build'
+// the package for distribution (XAR) is written to this folder
+const distDir = 'dist'
+
+// options to read files from sourceDir, the patterns are relative to it
+const fromSource = { cwd: sourceDir, base: sourceDir }
+// options to read everything that was built, binary files must not be re-encoded
+const fromBuild = { cwd: buildDir, base: buildDir, encoding: false }
+
+// .tmpl replacements, the first definition of a key wins
+const replacements = [packageMetadata, { version, license }]
+
+// the collection the application is deployed to
+const target = `/db/apps/${packageMetadata.target}`
+
+// the connection is read from the environment and from the file .env, if there is one:
+// EXISTDB_SERVER, EXISTDB_USER, EXISTDB_PASS, EXISTDB_TIMEOUT, EXISTDB_CONNECTIONS
+const existClient = createExistClient()
 
 /**
+ * empty the build folder
  * Use the `delete` module directly, instead of using gulp-rimraf
  */
-function clean (cb) {
-  del(['build'], cb)
-}
-exports.clean = clean
-
-/**
- * report problems in replacements in .tmpl files
- * replaces the problematic values with an empty string
- *
- * @param {String} match
- * @param {String} p1
- * @param {String} p2
- * @param {Number} offset
- * @param {String} string
- * @returns {String} empty string
- */
-function handleReplacementIssue (match, offset, string, path, message) {
-  const line = string.substring(0, offset).match(/\n/g).length + 1
-  const startIndex = Math.max(0, offset - 30)
-  const startEllipsis = Boolean(startIndex)
-  const start = string.substring(startIndex, offset)
-  const endIndex = (offset + match.length + Math.min(string.length, 30))
-  const endEllipsis = endIndex === string.length
-  const end = string.substr(offset + match.length, Math.min(string.length, 30))
-  console.warn(`\n\x1b[31m${match}\x1b[39m ${message}`)
-  console.warn(`Found at line ${line} in ${path}`)
-  console.warn(`${ellipsis(startEllipsis)}${start}\x1b[31m${match}\x1b[39m${end}${ellipsis(endEllipsis)}`)
-  return ''
+export function clean (cb) {
+  del([buildDir], cb)
 }
 
-/**
- * replace placeholders in the form @something@
- * similar to your normal .tmpl substitutions
- *
- * @param {String} match
- * @param {String} p1
- * @param {String} p2
- * @param {Number} offset
- * @param {String} string
- * @returns {String} replacement or empty string
- */
-function tmplReplacement (match, p1, p2, offset, string) {
-  const path = this.file.relative
-  if (!p1) {
-    return handleReplacementIssue(match, offset, string, path, "replacement must start with 'package.'")
-  }
-  // search for replacement in .existdb.json "package"
-  if (existJSON.package && p2 in existJSON.package) {
-    return existJSON.package[p2]
-  }
-  // search for replacement in package.json
-  if (p2 in pkg) {
-    return pkg[p2]
-  }
-  // missing substitution handling
-  return handleReplacementIssue(match, offset, string, path, 'is not set in package.json!')
-}
+const templateGlob = '*.tmpl'
 
 /**
- * show that the file contents were shortened
- *
- * @param {Boolean} display
- * @returns {String} '...' if display is true, '' otherwise
+ * replace placeholders like @package.title@
+ * in the .tmpl files in sourceDir (repo.xml.tmpl, expath-pkg.xml.tmpl) and
+ * output to buildDir without the extension .tmpl
  */
-function ellipsis (display) {
-  if (display) { return '...' }
-  return ''
-}
-
-/**
- * replace placeholders
- * in src/repo.xml.tmpl and
- * output to build/repo.xml
- */
-function templates () {
-  return src('src/*.tmpl')
-    .pipe(replace(/@(package\.)?([^@]+)@/g, tmplReplacement))
+export function templates () {
+  return src(templateGlob, fromSource)
+    .pipe(replace(replacements))
     .pipe(rename(path => { path.extname = '' }))
-    .pipe(dest('build/'))
+    .pipe(dest(buildDir))
 }
-exports.templates = templates
 
 function watchTemplates () {
-  watch('src/*.tmpl', series(templates))
+  watch(templateGlob, { cwd: sourceDir }, series(templates))
 }
-exports['watch:tmpl'] = watchTemplates
+
+const stylesGlob = 'scss/**/*.scss'
 
 /**
- * compile SCSS styles and put them into 'build/app/css'
+ * compile SCSS styles and put them into the folder css in buildDir
  */
-function styles () {
-  return src('src/scss/**/*.scss')
+export function styles () {
+  // without base the paths are relative to the folder scss
+  return src(stylesGlob, { cwd: sourceDir })
     .pipe(sass().on('error', sass.logError))
-    .pipe(dest('build/css'))
+    .pipe(dest(`${buildDir}/css`))
 }
-exports.styles = styles
 
 function watchStyles () {
-  watch('src/scss/**/*.scss', series(styles))
+  watch(stylesGlob, { cwd: sourceDir }, series(styles))
 }
-exports['watch:styles'] = watchStyles
+
+const scriptsGlob = 'js/**/*.js'
 
 /**
- * minify EcmaSript files and put them into 'build/app/js'
+ * minify EcmaSript files and put them into the folder js in buildDir
  */
 function minifyEs () {
-  return src('src/js/**/*.js')
+  return src(scriptsGlob, fromSource)
     .pipe(uglify())
-    .pipe(dest('build/js'))
+    .pipe(dest(buildDir))
 }
-exports.minify = minifyEs
 
 function watchEs () {
-  watch('src/js/**/*.js', series(minifyEs))
+  watch(scriptsGlob, { cwd: sourceDir }, series(minifyEs))
 }
-exports['watch:es'] = watchEs
 
-const staticGlob = 'src/**/*.{xml,html,xq,xquery,xql,xqm,xsl,xconf}'
+const staticGlob = '**/*.{xml,html,xq,xquery,xql,xqm,xsl,xconf}'
 
 /**
- * copy html templates, XSL stylesheet, XMLs and XQueries to 'build'
+ * copy html templates, XSL stylesheet, XMLs and XQueries to buildDir
  */
 function copyStatic () {
-  return src(staticGlob).pipe(dest('build'))
+  return src(staticGlob, fromSource).pipe(dest(buildDir))
 }
-exports.copy = copyStatic
 
 function watchStatic () {
-  watch(staticGlob, series(copyStatic))
+  watch(staticGlob, { cwd: sourceDir }, series(copyStatic))
 }
-exports['watch:static'] = watchStatic
 
 /**
  * Upload all files in the build folder to existdb.
@@ -173,35 +118,32 @@ exports['watch:static'] = watchStatic
  * since the last run (see gulp documentation for lastRun).
  */
 function deploy () {
-  return src('build/**/*', {
-    base: 'build',
-    since: lastRun(deploy)
-  })
+  return src('**/*', { ...fromBuild, since: lastRun(deploy) })
     .pipe(existClient.dest({ target }))
 }
 
 function watchBuild () {
-  watch('build/**/*', series(deploy))
+  watch('**/*', { cwd: buildDir }, series(deploy))
 }
 
 // construct the current xar name from available data
-const packageName = () => `${existJSON.package.target}-${pkg.version}.xar`
+const packageName = () => `${packageMetadata.target}-${version}.xar`
 
 /**
- * create XAR package in repo root
+ * create the XAR package from the build folder in distDir
  */
 function xar () {
-  return src('build/**/*', { base: 'build' })
+  return src('**/*', fromBuild)
     .pipe(zip(packageName()))
-    .pipe(dest('.'))
+    .pipe(dest(distDir))
 }
 
 /**
  * upload and install the latest built XAR
  */
-async function installXar () {
-  return src(packageName())
-    .pipe(existClient.install({ packageUri }))
+function installXar () {
+  return src(packageName(), { cwd: distDir, encoding: false })
+    .pipe(existClient.install())
 }
 
 // composed tasks
@@ -220,12 +162,23 @@ const watchAll = parallel(
   watchBuild
 )
 
-exports.build = build
-exports.watch = watchAll
+const deployBuild = series(build, deploy)
+const buildXar = series(build, xar)
+const install = series(build, xar, installXar)
 
-exports.deploy = series(build, deploy)
-exports.xar = series(build, xar)
-exports.install = series(build, xar, installXar)
+export {
+  build,
+  minifyEs as minify,
+  copyStatic as copy,
+  watchAll as watch,
+  watchTemplates as 'watch:tmpl',
+  watchStyles as 'watch:styles',
+  watchEs as 'watch:es',
+  watchStatic as 'watch:static',
+  deployBuild as deploy,
+  buildXar as xar,
+  install
+}
 
 // main task for day to day development
-exports.default = series(build, deploy, watchAll)
+export default series(build, deploy, watchAll)
