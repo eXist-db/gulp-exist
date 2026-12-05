@@ -10,7 +10,7 @@
 ## Prerequisites
 
 In order to make use of `gulp-exist` you will need to have 
-[gulp](https://gulpjs.com/docs/en/getting-started/quick-start) installed (in version 5 or later).
+[gulp](https://gulpjs.com/docs/en/getting-started/quick-start) installed (in version 5 or later) and Node.js in version 22.19 or later.
 
 And a running [existdb](https://exist-db.org) instance, of course (version 4.11.1 or higher recommended).
 
@@ -70,6 +70,11 @@ Currently supported variables are listed in the table below.
 | `EXISTDB_USER` | _none_ | the user used to connect to the database and to execute queries with
 | `EXISTDB_PASS` | _none_ | the password to authenticate the user against the database
 | `EXISTDB_SERVER` | `https://localhost:8443` | the URL of the database instance to connect to (only http and https protocol allowed)
+| `EXISTDB_TIMEOUT` | _none_ (waits indefinitely) | milliseconds before a request times out, `0` waits indefinitely
+| `EXISTDB_CONNECTIONS` | `16` | how many requests run at the same time at most
+
+**NOTE:** In order to connect to an instance as a user other than `guest`
+_both_ `EXISTDB_USER` _and_ `EXISTDB_PASS` have to be set!
 
 #### Example
 
@@ -169,6 +174,39 @@ exist for connections to remote servers.
 
 Type: `Boolean`
 Default: `true`
+
+Instead of `secure` you can set `protocol` to `'https:'` or `'http:'`.
+If both are set `secure` is used.
+
+##### timeout
+
+Milliseconds to wait for the response headers and between two chunks of the
+response body. `0` waits indefinitely, so long running queries and uploads are
+not cut off by the client.
+
+**NOTE:** Before version 7 of gulp-exist requests timed out after 300 seconds.
+
+`existClient.query()` accepts a `timeout` in its
+[queryParams](#queryparams) that overrides it for a single query.
+`existClient.install()` never times out.
+
+Type: `number`
+Default: `0`
+
+##### connections
+
+A client runs at most this many requests at the same time and opens as many
+connections as needed for that. More requests wait in the client until one
+finishes. `connections: 1` runs one request at a time.
+
+Whatever the client allows, the server caps how many requests run at the same
+time: each one needs a broker from eXist-db's broker pool
+(`db-connection/pool/@max` in `conf.xml`, 20 by default). The brokers are
+shared with every other user of the instance, the default of 16 leaves a few
+of them for others.
+
+Type: `number`
+Default: `16`
 
 #### Example
 
@@ -371,6 +409,10 @@ Default: `'xml'`
 Query params passed to the eXist-db XMLRPC API
 (https://exist-db.org/exist/apps/doc/devguide_xmlrpc). Can be used to pass
 query variables (see Example 2).
+
+`timeout` is not passed to eXist-db. It sets the milliseconds after which
+this query times out (`0` waits indefinitely) and overrides the
+[timeout](#timeout) of the connection.
 
 Type: `Object`
 Default: `{}`

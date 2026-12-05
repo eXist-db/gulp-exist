@@ -24,6 +24,8 @@ import { getXmlRpcClient, getMimeType, defineMimeTypes, readOptionsFromEnv } fro
  * @prop {string} [path] path to XMLRPC, default: "/exist/xmlrpc"
  * @prop {{user:string, pass:string}} [basic_auth] database user credentials, default: "guest/guest"
  * @prop {boolean} [rejectUnauthorized] enforce valid certificates, default: true for remote hosts
+ * @prop {number} [timeout] milliseconds to wait for response headers and between body chunks, default: 0 (waits indefinitely)
+ * @prop {number} [connections] at most this many requests run at the same time, default: 16
  */
 
 /**
@@ -72,7 +74,8 @@ const defaultUploadOptions = {
  * @typedef {Object} GulpExistQueryOptions
  * @prop {boolean} [printXqlResults] default: true
  * @prop {"xml"|"json"|string} xqlOutputExt the file extension the results are written to
- * @prop {Object} queryParams query parameters passed to eXist-db
+ * @prop {Object} queryParams query parameters passed to eXist-db,
+ *   "timeout" (milliseconds) overrides the connection timeout for this query and is not sent to eXist-db
  */
 
 /**
