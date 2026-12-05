@@ -245,12 +245,31 @@ const exClient = createClient({
 
 ### exist.readOptionsFromEnv()
 
-Returns the connection options that are set in the environment, see
-[createExistClient](#existcreateexistclientenvfile) for the variables. Options
-without a variable set are not part of the result. It does not load a file.
+This is a legacy helper function that you do not need to call to connect with
+the settings from the environment:
+[createExistClient](#existcreateexistclientenvfile) calls it for you. If your
+gulpfile has
 
-You only need it, if you want to change or add options before you create the
-client, otherwise use `createExistClient`.
+```js
+const exClient = createClient(readOptionsFromEnv())
+```
+
+you can replace that with
+
+```js
+const exClient = createExistClient()
+```
+
+The connection is the same, and a `.env` file is loaded in addition, if there
+is one.
+
+`readOptionsFromEnv` returns the connection options that are set in the
+environment, see [createExistClient](#existcreateexistclientenvfile) for the
+variables. Options without a variable set are not part of the result. It does
+not load a file.
+
+Call it yourself only if you want to change or add options before you create
+the client.
 
 #### Example
 
