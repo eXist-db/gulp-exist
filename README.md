@@ -246,7 +246,7 @@ Connecting to a remote server using a secure connection.
 const { createClient } = require('@existdb/gulp-exist')
 const exClient = createClient({
     host: "my-server.tld",
-    secure: true,
+    protocol: "https:",
     port: 443,
     basic_auth: {
         user: "app",
@@ -261,7 +261,7 @@ Connecting to localhost server using a insecure connection.
 const { createClient } = require('@existdb/gulp-exist')
 const exClient = createClient({
     host: "localhost",
-    secure: false,
+    protocol: "http:",
     port: 8080
 })
 ```
