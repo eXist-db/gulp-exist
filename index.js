@@ -13,6 +13,7 @@ import log from 'fancy-log'
 import PluginError from 'plugin-error'
 import assign from 'lodash.assign'
 import Path from 'path'
+import { loadEnvFile } from 'node:process'
 import { getXmlRpcClient, getMimeType, defineMimeTypes, readOptionsFromEnv } from '@existdb/node-exist'
 
 /**
@@ -357,8 +358,29 @@ function createClient (options) {
   }
 }
 
+/**
+ * create a database client with the connection read from the environment
+ *
+ * Variables are read from a file first, if it exists.
+ * Variables that are already set in the environment are not overridden.
+ * @see readOptionsFromEnv for the variables that are read
+ *
+ * @param {string} [envFile] path to the file to load, default: ".env"
+ * @return {GulpExist} bound methods
+ */
+function createExistClient (envFile = '.env') {
+  try {
+    loadEnvFile(envFile)
+  } catch (e) {
+    // it is fine to have no file, anything else is a problem
+    if (e.code !== 'ENOENT') { throw e }
+  }
+  return createClient(readOptionsFromEnv())
+}
+
 export {
   createClient,
+  createExistClient,
   defineMimeTypes,
   getMimeType,
   readOptionsFromEnv

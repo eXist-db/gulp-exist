@@ -102,12 +102,28 @@ EXISTDB_PASS= \
 gulp deploy
 ```
 
-The npm package [dotenv-cli](https://www.npmjs.com/package/dotenv-cli) offers a great way to read and set environment
-variables from files.
+To read these variables from a file use
+[createExistClient](#existcreateexistclientenvfile).
 
-```sh
-npm install -g dotenv-cli
-```
+### exist.createExistClient([envFile])
+
+Returns the same set of functions as [createClient](#existcreateclientoptions)
+with the connection read from the environment, see
+[readOptionsFromEnv](#existreadoptionsfromenv) for the variables.
+
+Before that, variables are loaded from the file `envFile`, if it exists.
+Variables that are already set in the environment are not overridden by the
+file.
+
+##### envFile
+
+Path to the file to load variables from, relative to the current working
+directory.
+
+Type: `string`
+Default: `'.env'`
+
+#### Example
 
 Create a `.env` in your project root.
 
@@ -116,11 +132,25 @@ EXISTDB_SERVER=http://localhost:8080
 EXISTDB_USER=admin
 EXISTDB_PASS=
 ```
-And then 
+
+```js
+import { src } from 'gulp'
+import { createExistClient } from '@existdb/gulp-exist'
+const exClient = createExistClient()
+
+// deploy all
+export function deploy () {
+    return src('**/*', { cwd: 'build', encoding: false })
+        .pipe(exClient.dest({ target: '/db/apps/myapp/' }))
+}
+```
 
 ```sh
-dotenv gulp deploy
+gulp deploy
 ```
+
+The npm package [dotenv-cli](https://www.npmjs.com/package/dotenv-cli)
+(`dotenv gulp deploy`) still works, too.
 
 ### exist.createClient(options)
 
