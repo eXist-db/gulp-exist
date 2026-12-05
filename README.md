@@ -60,10 +60,14 @@ for a more complete gulpfile offering more advanced tasks.
 
 ## API
 
-### exist.readOptionsFromEnv()
+### exist.createExistClient([envFile])
 
-Read connection options from environment variables.
-Currently supported variables are listed in the table below.
+Returns a set of functions to interact with an eXist-db instance, the same as
+[createClient](#existcreateclientoptions), with the connection read from the
+environment. This is the recommended way to connect, as it keeps server
+addresses and credentials out of your gulpfile.
+
+The variables below are read.
 
 | variable name | default | description
 |----|----|----
@@ -76,44 +80,9 @@ Currently supported variables are listed in the table below.
 **NOTE:** In order to connect to an instance as a user other than `guest`
 _both_ `EXISTDB_USER` _and_ `EXISTDB_PASS` have to be set!
 
-#### Example
-
-With the below setup the connection is then controlled by the variables
-in the environment.  
-
-```js
-const { src } = require('gulp')
-const { createClient, readOptionsFromEnv } = require('@existdb/gulp-exist')
-const exClient = createClient(readOptionsFromEnv())
-
-// deploy all
-function deploy () {
-    return src('**/*', { cwd: 'build', encoding: false })
-        .pipe(exClient.dest({ target: '/db/apps/myapp/' }))
-}
-
-exports.default = deploy
-```
-
-```sh
-EXISTDB_SERVER=http://localhost:8080 \
-EXISTDB_USER=admin \
-EXISTDB_PASS= \
-gulp deploy
-```
-
-To read these variables from a file use
-[createExistClient](#existcreateexistclientenvfile).
-
-### exist.createExistClient([envFile])
-
-Returns the same set of functions as [createClient](#existcreateclientoptions)
-with the connection read from the environment, see
-[readOptionsFromEnv](#existreadoptionsfromenv) for the variables.
-
-Before that, variables are loaded from the file `envFile`, if it exists.
-Variables that are already set in the environment are not overridden by the
-file.
+Before the environment is read, variables are loaded from the file `envFile`,
+if it exists. Variables that are already set in the environment are not
+overridden by the file.
 
 ##### envFile
 
@@ -124,14 +93,6 @@ Type: `string`
 Default: `'.env'`
 
 #### Example
-
-Create a `.env` in your project root.
-
-```sh
-EXISTDB_SERVER=http://localhost:8080
-EXISTDB_USER=admin
-EXISTDB_PASS=
-```
 
 ```js
 import { src } from 'gulp'
@@ -145,12 +106,28 @@ export function deploy () {
 }
 ```
 
+Create a `.env` in your project root
+
+```sh
+EXISTDB_SERVER=http://localhost:8080
+EXISTDB_USER=admin
+EXISTDB_PASS=
+```
+
+and run
+
 ```sh
 gulp deploy
 ```
 
-The npm package [dotenv-cli](https://www.npmjs.com/package/dotenv-cli)
-(`dotenv gulp deploy`) still works, too.
+Or set the variables in the environment, they win over the ones in the file.
+
+```sh
+EXISTDB_SERVER=https://my-server.tld \
+EXISTDB_USER=app \
+EXISTDB_PASS='1 handmade eclectic eclaire' \
+gulp deploy
+```
 
 ### exist.createClient(options)
 
@@ -264,6 +241,29 @@ const exClient = createClient({
     protocol: "http:",
     port: 8080
 })
+```
+
+### exist.readOptionsFromEnv()
+
+Returns the connection options that are set in the environment, see
+[createExistClient](#existcreateexistclientenvfile) for the variables. Options
+without a variable set are not part of the result. It does not load a file.
+
+You only need it, if you want to change or add options before you create the
+client, otherwise use `createExistClient`.
+
+#### Example
+
+Connect as admin, if no user is set in the environment.
+
+```js
+import { createClient, readOptionsFromEnv } from '@existdb/gulp-exist'
+
+const connectionOptions = readOptionsFromEnv()
+if (!connectionOptions.basic_auth) {
+    connectionOptions.basic_auth = { user: 'admin', pass: '' }
+}
+const exClient = createClient(connectionOptions)
 ```
 
 ### existClient.dest(options)
