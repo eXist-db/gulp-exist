@@ -89,6 +89,13 @@ overridden by the file.
 Path to the file to load variables from, relative to the current working
 directory.
 
+Only this one file is read, parent directories are not searched. This keeps
+you safe from surprises: a project that has no file of its own will never
+deploy to a database that happens to be configured elsewhere on your machine.
+Gulp runs in the folder of your gulpfile, so the default is the `.env` next to
+it. To share a file between projects pass its path,
+`createExistClient('../.env')` for example.
+
 Type: `string`
 Default: `'.env'`
 
