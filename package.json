@@ -4,7 +4,7 @@
   "description": "Gulp-plugin to interoperate with eXist-db",
   "main": "index.js",
   "engines": {
-    "node": "^20.19.0 || >=22.11.0"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "test": "standard && node --test spec/*.js",
@@ -49,7 +49,7 @@
     "standard": "^17.1.2"
   },
   "dependencies": {
-    "@existdb/node-exist": "^7.0.0",
+    "@existdb/node-exist": "^8.1.0",
     "fancy-log": "^2.0.0",
     "gulp": "^5.0.1",
     "lodash.assign": "^4.2.0",

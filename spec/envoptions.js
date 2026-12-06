@@ -14,11 +14,11 @@ test('read connection options from environment (env parsing)', () => {
   if (serverIsSet) {
     const { hostname, port, protocol } = new URL(process.env.EXISTDB_SERVER)
     assert.strictEqual(optionsFromEnv.port, port)
-    assert.strictEqual(optionsFromEnv.secure, protocol === 'https:')
+    assert.strictEqual(optionsFromEnv.protocol, protocol)
     assert.strictEqual(optionsFromEnv.host, hostname)
   } else {
     assert.ok(!('port' in optionsFromEnv))
-    assert.ok(!('secure' in optionsFromEnv))
+    assert.ok(!('protocol' in optionsFromEnv))
     assert.ok(!('host' in optionsFromEnv))
   }
 
