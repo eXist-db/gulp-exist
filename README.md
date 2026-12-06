@@ -62,9 +62,10 @@ for a more complete gulpfile offering more advanced tasks.
 
 ### exist.createExistClient([envFile])
 
-Returns a set of functions to interact with an eXist-db instance, the same as
-[createClient](#existcreateclientoptions), with the connection read from the
-environment. This is the recommended way to connect, as it keeps server
+Returns a database client, a set of functions to interact with an eXist-db instance.
+It is the same database client that [createClient](#existcreateclientoptions) returns,
+with the connection read from the environment.
+This is the recommended way to connect, as it keeps server
 addresses and credentials out of your gulpfile.
 
 The variables below are read.
@@ -138,15 +139,15 @@ gulp deploy
 
 ### exist.createClient(options)
 
-Returns a set of functions to interact with an eXist-db instance.
+Returns a database client, a set of functions to interact with an eXist-db instance.
 What you can do is dependent on the permissions of the user specified
 in the connection options.
 
-NOTE: The connection options are passed through to the XMLRPC client
-library.
-So it might be possible to use different authentication methods or
-to pass in more options than mentioned below as long as your eXist-db
-installation understands them.
+The connection options are handed to
+[node-exist](https://github.com/eXist-db/node-exist), the library gulp-exist
+uses to talk to the database. Only the options listed below are read, any
+other option is ignored. Requests are authenticated with HTTP basic
+authentication.
 
 #### Options
 
@@ -182,6 +183,8 @@ Default:
 ##### secure
 
 Use HTTPS (or HTTP) to connect to the database instance.
+Instead of `secure` you can set `protocol` to `'https:'` or `'http:'`.
+If both are set `secure` is used.
 
 **NOTE:** You need a valid certificate installed in the keystore of
 exist for connections to remote servers.
@@ -189,8 +192,16 @@ exist for connections to remote servers.
 Type: `Boolean`
 Default: `true`
 
-Instead of `secure` you can set `protocol` to `'https:'` or `'http:'`.
-If both are set `secure` is used.
+##### rejectUnauthorized
+
+Only connect over HTTPS, if the certificate of the server is valid.
+
+For `localhost` and loopback addresses like `127.0.0.1` this is off by
+default, because it is impossible to have a trusted certificate for them. If you switch it off for a remote server a warning
+is logged.
+
+Type: `Boolean`
+Default: `true` for remote servers, `false` for local ones
 
 ##### timeout
 
@@ -209,7 +220,7 @@ Default: `0`
 
 ##### connections
 
-A client runs at most this many requests at the same time and opens as many
+A database client runs at most this many requests at the same time and opens as many
 connections as needed for that. More requests wait in the client until one
 finishes. `connections: 1` runs one request at a time.
 
@@ -252,8 +263,8 @@ const exClient = createClient({
 
 ### exist.readOptionsFromEnv()
 
-This is a legacy helper function that you do not need to call to connect with
-the settings from the environment:
+This is a legacy helper function used to connect with
+the settings read from the environment.
 [createExistClient](#existcreateexistclientenvfile) calls it for you. If your
 gulpfile has
 
@@ -276,7 +287,7 @@ variables. Options without a variable set are not part of the result. It does
 not load a file.
 
 Call it yourself only if you want to change or add options before you create
-the client.
+the database client.
 
 #### Example
 
