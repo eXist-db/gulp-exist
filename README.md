@@ -10,7 +10,7 @@
 ## Prerequisites
 
 In order to make use of `gulp-exist` you will need to have 
-[gulp](https://gulpjs.com/docs/en/getting-started/quick-start) installed (in version 5 or later).
+[gulp](https://gulpjs.com/docs/en/getting-started/quick-start) installed (in version 5 or later) and Node.js in version 22.19 or later.
 
 And a running [existdb](https://exist-db.org) instance, of course (version 4.11.1 or higher recommended).
 
@@ -60,74 +60,94 @@ for a more complete gulpfile offering more advanced tasks.
 
 ## API
 
-### exist.readOptionsFromEnv()
+### exist.createExistClient([envFile])
 
-Read connection options from environment variables.
-Currently supported variables are listed in the table below.
+Returns a database client, a set of functions to interact with an eXist-db instance.
+It is the same database client that [createClient](#existcreateclientoptions) returns,
+with the connection read from the environment.
+This is the recommended way to connect, as it keeps server
+addresses and credentials out of your gulpfile.
+
+The variables below are read.
 
 | variable name | default | description
 |----|----|----
 | `EXISTDB_USER` | _none_ | the user used to connect to the database and to execute queries with
 | `EXISTDB_PASS` | _none_ | the password to authenticate the user against the database
 | `EXISTDB_SERVER` | `https://localhost:8443` | the URL of the database instance to connect to (only http and https protocol allowed)
+| `EXISTDB_TIMEOUT` | _none_ (waits indefinitely) | milliseconds before a request times out, `0` waits indefinitely
+| `EXISTDB_CONNECTIONS` | `16` | how many requests run at the same time at most
+
+**NOTE:** In order to connect to an instance as a user other than `guest`
+_both_ `EXISTDB_USER` _and_ `EXISTDB_PASS` have to be set!
+
+Before the environment is read, variables are loaded from the file `envFile`,
+if it exists. Variables that are already set in the environment are not
+overridden by the file.
+
+##### envFile
+
+Path to the file to load variables from, relative to the current working
+directory.
+
+Only this one file is read, parent directories are not searched. This keeps
+you safe from surprises: a project that has no file of its own will never
+deploy to a database that happens to be configured elsewhere on your machine.
+Gulp runs in the folder of your gulpfile, so the default is the `.env` next to
+it. To share a file between projects pass its path,
+`createExistClient('../.env')` for example.
+
+Type: `string`
+Default: `'.env'`
 
 #### Example
 
-With the below setup the connection is then controlled by the variables
-in the environment.  
-
 ```js
-const { src } = require('gulp')
-const { createClient, readOptionsFromEnv } = require('@existdb/gulp-exist')
-const exClient = createClient(readOptionsFromEnv())
+import { src } from 'gulp'
+import { createExistClient } from '@existdb/gulp-exist'
+const exClient = createExistClient()
 
 // deploy all
-function deploy () {
+export function deploy () {
     return src('**/*', { cwd: 'build', encoding: false })
         .pipe(exClient.dest({ target: '/db/apps/myapp/' }))
 }
-
-exports.default = deploy
 ```
 
-```sh
-EXISTDB_SERVER=http://localhost:8080 \
-EXISTDB_USER=admin \
-EXISTDB_PASS= \
-gulp deploy
-```
-
-The npm package [dotenv-cli](https://www.npmjs.com/package/dotenv-cli) offers a great way to read and set environment
-variables from files.
-
-```sh
-npm install -g dotenv-cli
-```
-
-Create a `.env` in your project root.
+Create a `.env` in your project root
 
 ```sh
 EXISTDB_SERVER=http://localhost:8080
 EXISTDB_USER=admin
 EXISTDB_PASS=
 ```
-And then 
+
+and run
 
 ```sh
-dotenv gulp deploy
+gulp deploy
+```
+
+Or set the variables in the environment, they win over the ones in the file.
+
+```sh
+EXISTDB_SERVER=https://my-server.tld \
+EXISTDB_USER=app \
+EXISTDB_PASS='1 handmade eclectic eclaire' \
+gulp deploy
 ```
 
 ### exist.createClient(options)
 
-Returns a set of functions to interact with an eXist-db instance.
+Returns a database client, a set of functions to interact with an eXist-db instance.
 What you can do is dependent on the permissions of the user specified
 in the connection options.
 
-NOTE: The connection options are passed through to the XMLRPC client
-library.
-So it might be possible to use different authentication methods or
-to pass in more options than mentioned below as long as your eXist-db
-installation understands them.
+The connection options are handed to
+[node-exist](https://github.com/eXist-db/node-exist), the library gulp-exist
+uses to talk to the database. Only the options listed below are read, any
+other option is ignored. Requests are authenticated with HTTP basic
+authentication.
 
 #### Options
 
@@ -163,12 +183,55 @@ Default:
 ##### secure
 
 Use HTTPS (or HTTP) to connect to the database instance.
+Instead of `secure` you can set `protocol` to `'https:'` or `'http:'`.
+If both are set `secure` is used.
 
 **NOTE:** You need a valid certificate installed in the keystore of
 exist for connections to remote servers.
 
 Type: `Boolean`
 Default: `true`
+
+##### rejectUnauthorized
+
+Only connect over HTTPS, if the certificate of the server is valid.
+
+For `localhost` and loopback addresses like `127.0.0.1` this is off by
+default, because it is impossible to have a trusted certificate for them. If you switch it off for a remote server a warning
+is logged.
+
+Type: `Boolean`
+Default: `true` for remote servers, `false` for local ones
+
+##### timeout
+
+Milliseconds to wait for the response headers and between two chunks of the
+response body. `0` waits indefinitely, so long running queries and uploads are
+not cut off by the client.
+
+**NOTE:** Before version 7 of gulp-exist requests timed out after 300 seconds.
+
+`existClient.query()` accepts a `timeout` in its
+[queryParams](#queryparams) that overrides it for a single query.
+`existClient.install()` never times out.
+
+Type: `number`
+Default: `0`
+
+##### connections
+
+A database client runs at most this many requests at the same time and opens as many
+connections as needed for that. More requests wait in the client until one
+finishes. `connections: 1` runs one request at a time.
+
+Whatever the client allows, the server caps how many requests run at the same
+time: each one needs a broker from eXist-db's broker pool
+(`db-connection/pool/@max` in `conf.xml`, 20 by default). The brokers are
+shared with every other user of the instance, the default of 16 leaves a few
+of them for others.
+
+Type: `number`
+Default: `16`
 
 #### Example
 
@@ -178,7 +241,7 @@ Connecting to a remote server using a secure connection.
 const { createClient } = require('@existdb/gulp-exist')
 const exClient = createClient({
     host: "my-server.tld",
-    secure: true,
+    protocol: "https:",
     port: 443,
     basic_auth: {
         user: "app",
@@ -193,9 +256,51 @@ Connecting to localhost server using a insecure connection.
 const { createClient } = require('@existdb/gulp-exist')
 const exClient = createClient({
     host: "localhost",
-    secure: false,
+    protocol: "http:",
     port: 8080
 })
+```
+
+### exist.readOptionsFromEnv()
+
+This is a legacy helper function used to connect with
+the settings read from the environment.
+[createExistClient](#existcreateexistclientenvfile) calls it for you. If your
+gulpfile has
+
+```js
+const exClient = createClient(readOptionsFromEnv())
+```
+
+you can replace that with
+
+```js
+const exClient = createExistClient()
+```
+
+The connection is the same, and a `.env` file is loaded in addition, if there
+is one.
+
+`readOptionsFromEnv` returns the connection options that are set in the
+environment, see [createExistClient](#existcreateexistclientenvfile) for the
+variables. Options without a variable set are not part of the result. It does
+not load a file.
+
+Call it yourself only if you want to change or add options before you create
+the database client.
+
+#### Example
+
+Connect as admin, if no user is set in the environment.
+
+```js
+import { createClient, readOptionsFromEnv } from '@existdb/gulp-exist'
+
+const connectionOptions = readOptionsFromEnv()
+if (!connectionOptions.basic_auth) {
+    connectionOptions.basic_auth = { user: 'admin', pass: '' }
+}
+const exClient = createClient(connectionOptions)
 ```
 
 ### existClient.dest(options)
@@ -371,6 +476,10 @@ Default: `'xml'`
 Query params passed to the eXist-db XMLRPC API
 (https://exist-db.org/exist/apps/doc/devguide_xmlrpc). Can be used to pass
 query variables (see Example 2).
+
+`timeout` is not passed to eXist-db. It sets the milliseconds after which
+this query times out (`0` waits indefinitely) and overrides the
+[timeout](#timeout) of the connection.
 
 Type: `Object`
 Default: `{}`

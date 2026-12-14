@@ -1,5 +1,5 @@
 /**
- * @typedef { import("xmlrpc").Client } XMLRPCClient
+ * @typedef { import("@existdb/node-exist").NodeExistXmlRpcClient } NodeExistXmlRpcClient
  */
 
 /**
@@ -13,30 +13,36 @@ import log from 'fancy-log'
 import PluginError from 'plugin-error'
 import assign from 'lodash.assign'
 import Path from 'path'
+import { loadEnvFile } from 'node:process'
 import { getXmlRpcClient, getMimeType, defineMimeTypes, readOptionsFromEnv } from '@existdb/node-exist'
 
 /**
  * @typedef {Object} GulpExistConnectionOptions
  * @prop {string} [host] database host, default: "localhost"
- * @prop {string} [port] database port, default: "8080"
- * @prop {boolean} [secure] use HTTPS? default: false
+ * @prop {string} [port] database port, default: "8443"
+ * @prop {"http:"|"https:"} [protocol] default: "https:"
+ * @prop {boolean} [secure] use HTTPS? overrides "protocol" when set
  * @prop {string} [path] path to XMLRPC, default: "/exist/xmlrpc"
- * @prop {user:string, pass:string} [basic_auth] database user credentials, default: "guest/guest"
+ * @prop {{user:string, pass:string}} [basic_auth] database user credentials, default: "guest/guest"
+ * @prop {boolean} [rejectUnauthorized] enforce valid certificates, default: true for remote hosts
+ * @prop {number} [timeout] milliseconds to wait for response headers and between body chunks, default: 0 (waits indefinitely)
+ * @prop {number} [connections] at most this many requests run at the same time, default: 16
  */
 
 /**
- * NOTE: gulp-exist will still default to HTTP!
+ * gulp-exist connects over HTTPS to port 8443 by default.
  *
- * But if your existdb instance has a proper certificate,
- * you can now switch to HTTPS.
- * Set "secure" to true and the "port" to 8443 (the port
- * configured to serve HTTPS may differ in your installation)
+ * To connect over HTTP set "secure" to false (or "protocol" to "http:")
+ * and "port" to 8080 (the ports may differ in your installation).
+ *
+ * The default is set as "protocol" and not as "secure", because "secure"
+ * overrides "protocol" in node-exist and readOptionsFromEnv returns "protocol".
  * @type {GulpExistConnectionOptions}
  */
 const defaultRPCoptions = {
   host: 'localhost',
   port: '8443',
-  secure: true,
+  protocol: 'https:',
   path: '/exist/xmlrpc',
   basic_auth: {
     user: 'guest',
@@ -69,7 +75,8 @@ const defaultUploadOptions = {
  * @typedef {Object} GulpExistQueryOptions
  * @prop {boolean} [printXqlResults] default: true
  * @prop {"xml"|"json"|string} xqlOutputExt the file extension the results are written to
- * @prop {Object} queryParams query parameters passed to eXist-db
+ * @prop {Object} queryParams query parameters passed to eXist-db,
+ *   "timeout" (milliseconds) overrides the connection timeout for this query and is not sent to eXist-db
  */
 
 /**
@@ -101,7 +108,7 @@ function createCollection (client, collection) {
  * upload a file to the connected database
  * missing collections will be created
  *
- * @param {XMLRPCClient} client
+ * @param {NodeExistXmlRpcClient} client
  * @param {GulpExistUploadOptions} options
  * @return {Transform} store files from stream
  */
@@ -198,7 +205,7 @@ function dest (client, options) {
  * appends the date of execution
  * and the expected file extension
  *
- * @param {XMLRPCClient} client
+ * @param {NodeExistXmlRpcClient} client
  * @param {GulpExistQueryOptions} options
  * @return {Transform} upload and execute files from stream
  */
@@ -240,7 +247,7 @@ function query (client, options) {
 /**
  * check if a file exists in the database and if the local file is newer
  *
- * @param {XMLRPCClient} client
+ * @param {NodeExistXmlRpcClient} client
  * @param {GulpExistUploadOptions} options
  * @return {Transform} filter files from stream that are older
  */
@@ -282,7 +289,7 @@ function newer (client, options) {
 /**
  * Install a XAR package in the database
  *
- * @param {XMLRPCClient} client database client
+ * @param {NodeExistXmlRpcClient} client database client
  * @param {GulpExistInstallationOptions} options installation options
  * @return {Transform} install XAR from vinyl file stream
  */
@@ -351,8 +358,29 @@ function createClient (options) {
   }
 }
 
+/**
+ * create a database client with the connection read from the environment
+ *
+ * Variables are read from a file first, if it exists.
+ * Variables that are already set in the environment are not overridden.
+ * @see readOptionsFromEnv for the variables that are read
+ *
+ * @param {string} [envFile] path to the file to load, default: ".env"
+ * @return {GulpExist} bound methods
+ */
+function createExistClient (envFile = '.env') {
+  try {
+    loadEnvFile(envFile)
+  } catch (e) {
+    // it is fine to have no file, anything else is a problem
+    if (e.code !== 'ENOENT') { throw e }
+  }
+  return createClient(readOptionsFromEnv())
+}
+
 export {
   createClient,
+  createExistClient,
   defineMimeTypes,
   getMimeType,
   readOptionsFromEnv
